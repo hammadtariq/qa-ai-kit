@@ -72,6 +72,8 @@ review at five gates. Follow these rules in every session.
   accessibility copy (component libraries render these). Don't retry the click: click the field, type
   enough of the option's text to make it unique, and press Enter (ArrowDown + Enter for the next one).
 - Dropdown lists are often virtual (only ~10 rows rendered): type to reach anything further down.
+- The agents' browser is hidden or visible as the user chose (`agents.headed` in `.qa/config.json`; the kit
+  asks once). To change it, edit the value, run the kit's `patch-agents.mjs` and restart Claude Code.
 - Browser actions have time limits (`.qa/scripts/mcp-guard.mjs`, set in `.qa/config.json` `agents.toolTimeouts`).
   An error starting "QA Kit guard:" means the action would never have finished: never retry the same ref.
   Two attempts per step, then record it under "Not explored" and move on. `.qa-cache/mcp-guard.log` shows

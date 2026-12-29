@@ -88,6 +88,14 @@ It prints JSON with `created`, `merged`, `skipped` and `detected` (package manag
 
 ## 5. Playwright test agents
 
+**Browser window: ask once.** If `agents.headed` in `.qa/config.json` is missing or `null`, ask the user with
+AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests? (Saved for this project, for everyone who uses the repo.)"
+Options: **Hidden (Recommended)**: no window, you keep working on other things (`false`); **Visible**: a
+browser window opens so you can watch, and it takes focus while it runs (`true`). Write the answer to
+`agents.headed`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"`, and if its output says
+`.mcp.json` changed, ask the user to restart Claude Code. With no person in the session (CI, an unattended run), don't ask: leave it unset, which is hidden. Don't ask again once it's `true` or `false`; the
+user changes it by editing the value and re-running the script.
+
 ```bash
 cp .mcp.json .mcp.json.qa-backup 2>/dev/null || true
 npx playwright init-agents --loop=claude   # standalone: qa/node_modules/.bin/playwright init-agents --loop=claude -c qa
@@ -98,7 +106,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"
 `init-agents` replaces `.mcp.json` and the agent files; the merge puts back any servers the repo had, and
 `patch-agents.mjs` adds the agency rules to the healer, planner and generator and runs `playwright-test`
 through `.qa/scripts/mcp-guard.mjs` (per-tool time limits, so a stuck browser action errors instead of
-hanging); in standalone mode it also points the server at `qa/`'s Playwright and config. Re-run both after every `init-agents`. The TestRail server
+hanging) and hidden or visible as `agents.headed` says (hidden when unset); in standalone mode it also points the server at `qa/`'s Playwright and config. Re-run both after every `init-agents`. The TestRail server
 comes from this plugin, so it does not need to be in `.mcp.json`. If `init-agents` wrote its own
 `seed.spec.ts` next to the template's `<folder>/seed.spec.ts`, keep the template one and delete the other.
 

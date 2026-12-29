@@ -42,6 +42,7 @@ export const COLUMNS = [
   "priority",
   "type",
   "level",
+  "path",
   "risks",
   "score",
   "why_it_matters",
@@ -65,6 +66,10 @@ const TYPES = ["Functional", "Security", "Regression", "Performance", "Usability
 // The cheapest test level that can catch the problem. Empty means ui. unit rows are never pushed to TestRail.
 const LEVELS = ["ui", "api", "unit"];
 const levelOf = (r) => (r.level || "ui").trim().toLowerCase();
+// dirty: someone or something misbehaves: bad input, acting twice or out of order, a wrong role or another organization's record, bad timing, a failure and the recovery.
+// happy: everyone acts correctly, whatever the rule is about.
+const PATHS = ["happy", "dirty"];
+const pathOf = (r) => (r.path || "").trim().toLowerCase();
 const DEFAULT_BUDGET = { low: 6, medium: 12, high: 20 };
 const START =
   "<!-- cases:start (generated from the cases CSV by .qa/scripts/cases.mjs; edit the CSV, not this block) -->";
@@ -396,6 +401,7 @@ export function checkCases(
     if (!PRIORITIES.includes(r.priority)) err(r, `priority "${r.priority}" should be P1, P2 or P3`);
     if (r.type && !TYPES.includes(r.type)) warn(r, `type "${r.type}" isn't one of ${TYPES.join(", ")}`);
     if (!LEVELS.includes(levelOf(r))) err(r, `level "${r.level}" should be ui, api or unit (empty means ui)`);
+    if (pathOf(r) && !PATHS.includes(pathOf(r))) err(r, `path "${r.path}" should be happy or dirty`);
     const sc = parseScore(r.score);
     if (sc?.invalid) err(r, `score "${r.score}" should look like 3x2 (impact x likelihood, each 1-3)`);
     else if (sc && isLive(r) && r.priority === "P1" && sc.impact < 3)
@@ -474,6 +480,16 @@ export function checkCases(
     );
   }
 
+  // Happy paths are the cases least likely to find anything: dirty paths get at least half the set.
+  const happy = e2e.filter((r) => pathOf(r) === "happy").map((r) => r.key);
+  const dirty = e2e.filter((r) => pathOf(r) === "dirty").length;
+  const noPath = e2e.length - happy.length - dirty;
+  if (columns.includes("path") && noPath) warnings.push(`${noPath} live case(s) have no path: set it to happy or dirty`);
+  if (happy.length > dirty)
+    warnings.push(
+      `${happy.length} happy-path and ${dirty} dirty-path cases; at least half should be dirty paths. Fold happy paths (${happy.join(", ")}) into one journey per outcome and add the dirty paths the playbook's catalogue names for each risk.`
+    );
+
   const count = (f) => rows.filter(f).length;
   const kinds = rows.map((r) => kindOf(r.decision));
   const summary = {
@@ -486,6 +502,8 @@ export function checkCases(
     ui: live.filter((r) => levelOf(r) === "ui").length,
     api: live.filter((r) => levelOf(r) === "api").length,
     unit: live.filter((r) => levelOf(r) === "unit").length,
+    happy: happy.length,
+    dirty,
     tier,
     budget: budget[tier] ?? null,
     decided: kinds.filter((k) => k && k !== "invalid").length,
@@ -620,6 +638,7 @@ export function renderScenarios(rows) {
     ];
     if (r.type) meta.push(`**Type:** ${r.type}`);
     if (levelOf(r) !== "ui") meta.push(`**Level:** ${levelOf(r)}`);
+    if (pathOf(r)) meta.push(`**Path:** ${pathOf(r)}`);
     if (levelOf(r) === "unit" && r.section) meta.push(`**Section:** ${md(r.section)}`);
     if (r.risks) meta.push(`**Risks:** ${riskList(r.risks).join(", ")}`);
     if (r.score) meta.push(`**Score:** ${r.score}`);
@@ -757,6 +776,7 @@ function caseFromBlock(text, section) {
       else if (k === "key") r.key = v;
       else if (k === "risks") r.risks = v.replace(/\s*,\s*/g, ";");
       else if (k === "level") r.level = v;
+      else if (k === "path") r.path = (v.match(/\b(happy|dirty)\b/i) || [v])[0].toLowerCase();
       else if (k === "score") r.score = v;
       else if (k === "section") r.section = v;
       else if (k === "source") source.push(v);
@@ -978,6 +998,7 @@ function main() {
         `Review: ${s.keep} keep, ${s.rewrite} rewrite, ${s.merge} merge, ${s.drop} drop, ${s.undecided} not reviewed`
       );
       console.log(`Levels: ${s.ui} ui, ${s.api} api, ${s.unit} unit; ${s.tier} budget ${s.budget ?? "?"} (ui + api)`);
+      console.log(`Paths: ${s.happy} happy, ${s.dirty} dirty (ui + api)`);
       if (res.coverage.length) {
         console.log("\nBusiness risk coverage (.qa/business-context.md):");
         for (const c of res.coverage)
@@ -1037,7 +1058,7 @@ function main() {
     const rows = flags.legacy ? parsed : migrateRows(parsed).rows;
     saveCases(out, rows);
     console.log(
-      `Wrote ${rows.length} cases to ${out}. Fill risks and type, then run: node .qa/scripts/cases.mjs check ${out}`
+      `Wrote ${rows.length} cases to ${out}. Fill risks, type and path, then run: node .qa/scripts/cases.mjs check ${out}`
     );
     return;
   }

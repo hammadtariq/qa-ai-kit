@@ -35,6 +35,7 @@ and `/qa-kit:push-cases` sends the Keep rows to TestRail and writes the case ids
 | `priority`       | `P1` money, stock, access or data loss in a common flow; `P2` wrong but recoverable or rare; `P3` cosmetic.        |
 | `type`           | `Functional`, `Security` (permission and tenant cases) or `Regression` (journeys guarding existing behaviour).     |
 | `level`          | Cheapest test that catches it: `ui` (empty = ui), `api` (no page, still in TestRail) or `unit` (for developers).  |
+| `path`           | `dirty` when someone or something misbehaves: bad input, acting twice or out of order, a wrong role or another organization's record, bad timing, a failure and the recovery; otherwise `happy`. `check` warns when happy outnumbers dirty. |
 | `risks`          | Ranks from "What must never go wrong" in `.qa/business-context.md`, like `1;2`. `check` reports coverage per risk. |
 | `score`          | Impact x likelihood from the independent reviewer, like `3x2` (each 1-3). Written by `cases.mjs apply-scores`.    |
 | `why_it_matters` | One sentence: what the business loses if this breaks.                                                              |

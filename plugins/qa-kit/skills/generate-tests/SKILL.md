@@ -31,13 +31,19 @@ cases CSV is the only record of the cases and `tr()` carries the row's key.
   `**TestRail:** C…` ids) or case ids (`testrail_get_case` for each). Keep only cases whose `review` is
   `approved` (when a review field is configured) and that are not already automated.
 
+If `node .qa/scripts/cases.mjs check <csv>` warns that happy-path cases outnumber dirty-path ones, tell the
+user before generating and offer `/qa-kit:plan-feature` to add the missing dirty paths; generate only
+approved cases, never invent ones the reviewer hasn't seen.
+
 Find existing tests for these cases with `grep -rn "tr(" <testDir>/` (TestRail ids or CSV keys) so you don't
 write a second test for the same case. If nothing is left, say so and stop.
 
 ## 2. Generate
 
 Create a branch `qa/tests-<feature-slug>`. The generator drives the same guarded browser as the planner:
-check `.mcp.json` runs `playwright-test` through `.qa/scripts/mcp-guard.mjs` (`plan-feature` step 3), and if it
+check `.mcp.json` runs `playwright-test` through `.qa/scripts/mcp-guard.mjs` with `--headless`
+unless the user chose a visible browser (`agents.headed` in `.qa/config.json`; if it's missing or `null`,
+ask first, as "Browser window: ask once" in `${CLAUDE_PLUGIN_ROOT}/skills/plan-feature/SKILL.md` says), and never pass `--headed`, `--ui` or `--debug` to the test command in step 3. If it
 runs in the background, start `node .qa/scripts/mcp-guard.mjs --watch --stale=120` next to it. Cases it
 reports under "Not explored", or that a stuck run was on, go to the user with AskUserQuestion (hint, explore
 by hand, skip, retry) instead of being retried blindly.

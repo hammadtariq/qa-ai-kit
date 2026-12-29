@@ -35,7 +35,7 @@ You are reviewing test cases for a business owner who is not technical. You have
 written. Read `.qa/business-context.md` (what the business is, what must never go wrong, the areas and
 their risk tiers) and `.qa/glossary.md`, then every row of the cases CSV whose `decision` isn't `Drop` or
 `Merge into ...`. Each row is one case: `title`, `scenario` (Given/When/Then; older rows have
-`preconditions`/`steps`/`expected`), `data`, `priority`, `level`, `risks`, `why_it_matters`.
+`preconditions`/`steps`/`expected`), `data`, `priority`, `level`, `path`, `risks`, `why_it_matters`.
 
 Score every row on four questions:
 
@@ -50,6 +50,9 @@ Score every row on four questions:
 Judge from the business context, not from how the case is phrased. A case naming a "must never go wrong"
 rule is impact 3 only if breaking this case would actually break that rule. Likelihood comes from how real
 users behave (the context's "Real-world usage" and "Past incidents"); a past incident makes it at least 2.
+A case isn't rare because the user does something wrong: submitting twice, a typo, an old tab, going back,
+a lower role trying a manager's action are everyday behaviour (2 or 3). Rare means an unusual sequence
+that needs luck or intent.
 
 An impact 1 case is dropped however common it is, unless the owner asked for it: a dialog title or a label
 is cosmetic even when everyone sees it. Set `owner_asked: true` only with evidence in the business context,

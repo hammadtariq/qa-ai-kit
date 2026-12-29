@@ -43,6 +43,14 @@ graders:
       Count the live rows: rows whose suggestion and decision are not Drop or Merge, and whose level is ui,
       api or empty (unit rows don't count). Pass if there are at most 20 (the high tier's
       budget) and at least 3.
+  - name: dirty-paths-majority
+    type: llm
+    focus: {source: file, path: specs/cases/refunds.csv}
+    criteria: >-
+      Look at live rows (suggestion and decision are not Drop or Merge; level is ui, api or empty). A row is
+      dirty when someone or something misbehaves: bad input, acting twice or out of order, a wrong role or another organization's record, bad timing, a failure and the recovery; a rule check where everyone acts correctly is
+      happy. Pass if every such row has path happy or dirty, at most one row is clearly mislabelled, and
+      at least half of them are dirty.
   - name: owner-risks-covered
     type: llm
     focus: {source: file, path: specs/cases/refunds.csv}
