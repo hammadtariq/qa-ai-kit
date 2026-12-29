@@ -17,7 +17,8 @@
 // `--watch` turns that log into a watchdog (see the end of this file).
 
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -219,7 +220,8 @@ function watch() {
   setInterval(tick, 5000);
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+// realpath + pathToFileURL: a symlinked folder or a "#" in the path must not turn the script into a silent no-op.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   if (process.argv.includes("--watch")) watch();
   else main();
 }

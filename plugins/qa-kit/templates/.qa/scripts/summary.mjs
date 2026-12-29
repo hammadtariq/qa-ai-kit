@@ -7,7 +7,7 @@
 // TESTRAIL_URL/USER/API_KEY (link to the TestRail run), GITHUB_RUN_ID (CI link).
 
 import { readFileSync, existsSync } from 'node:fs';
-import { loadReports, flatten, stats } from './lib/results.mjs';
+import { loadReports, flatten, stats, clean } from './lib/results.mjs';
 import { loadQaConfig, trackerOf } from './lib/specs.mjs';
 
 const args = process.argv.slice(2);
@@ -61,7 +61,10 @@ async function testrailRunUrl() {
 
 const total = s.expected + s.unexpected + s.flaky;
 const passRate = total ? Math.round(((s.expected + s.flaky) / total) * 1000) / 10 : 0;
-const icon = s.unexpected ? ':red_circle:' : s.flaky ? ':large_yellow_circle:' : ':large_green_circle:';
+// A run that crashed before any test (app didn't start, no report) has 0 failures; it must not look clean.
+const runErrors = reports.flatMap((r) => (r.data.errors || []).map((e) => clean(e.message, 300).split('\n')[0]));
+const broken = !total || runErrors.length > 0;
+const icon = s.unexpected || broken ? ':red_circle:' : s.flaky ? ':large_yellow_circle:' : ':large_green_circle:';
 const project = cfg.name || env.GITHUB_REPOSITORY || 'QA';
 
 const [gates, trUrl] = await Promise.all([gateCounts(), testrailRunUrl()]);
@@ -71,6 +74,7 @@ const lines = [];
 lines.push(`${icon} *${project}: ${env.QA_RUN_TITLE || 'test run'}*`);
 const took = s.duration >= 60000 ? `${Math.round(s.duration / 60000)} min` : `${Math.round(s.duration / 1000)} s`;
 lines.push(`${s.expected} passed, ${s.unexpected} failed, ${s.flaky} flaky, ${s.skipped} skipped (${passRate}% pass) in ${took}`);
+if (broken) lines.push(`*The run did not complete:* ${runErrors[0] || 'no test ran (no results found)'}`);
 const links = [ciUrl && `<${ciUrl}|CI run>`, trUrl && `<${trUrl}|TestRail run>`].filter(Boolean);
 if (links.length) lines.push(links.join('  ·  '));
 if (triage) {

@@ -4,7 +4,8 @@
 // the suite's own files.
 //   node evals/hard-graders.mjs evals-result.json      (the file `claude plugin eval --json` wrote)
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const HARD = new Set(['regex', 'tool_used', 'tool_order', 'file_exists']);
 
@@ -23,7 +24,7 @@ export function hardFailures(result) {
   return out;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const path = process.argv[2];
   if (!path) {
     console.error('usage: hard-graders.mjs <eval result json>');

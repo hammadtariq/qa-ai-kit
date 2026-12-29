@@ -63,7 +63,8 @@ const detected = {
   testDir,
   standalone,
 };
-const extras = new Set(flag("with", detected.antd ? "antd" : "").split(",").filter(Boolean));
+// antd is added whenever it is detected, whatever --with asks for on top.
+const extras = new Set([...(detected.antd ? ["antd"] : []), ...flag("with", "").split(",").filter(Boolean)]);
 // npm packages an extra needs, installed next to @playwright/test.
 const EXTRA_PACKAGES = { a11y: { "@axe-core/playwright": "^4.14.0" } };
 const extraPackages = Object.assign({}, ...[...extras].map((e) => EXTRA_PACKAGES[e] || {}));
