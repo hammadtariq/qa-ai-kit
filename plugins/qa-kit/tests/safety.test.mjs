@@ -121,6 +121,11 @@ test("digest: a run that crashed or left no report is red, never green", () => {
   const tricky = digest({ suites: [], stats: stats(), errors: [{ message: `${"x".repeat(285)} https://qa:p@ss@w0rd@db.test/app down` }] });
   assert.doesNotMatch(tricky, /p@ss|w0rd|qa:/);
   assert.match(tricky, /x https:\/\/db\./);
+  for (const password of ["a/b", "a#b", "a?b"]) {
+    const out = digest({ suites: [], stats: stats(), errors: [{ message: `postgres://qa:${password}Zq9@db.test/app refused` }] });
+    assert.match(out, /postgres:\/\/db\.test\/app refused/, password);
+    assert.doesNotMatch(out, /Zq9|qa:/, password);
+  }
 });
 
 // ---------------------------------------------------------------- scripts run from any folder

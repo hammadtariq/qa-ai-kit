@@ -63,9 +63,9 @@ const total = s.expected + s.unexpected + s.flaky;
 const passRate = total ? Math.round(((s.expected + s.flaky) / total) * 1000) / 10 : 0;
 // A run that crashed before any test (app didn't start, no report) has 0 failures; it must not look clean.
 // The first line only, as plain text for Slack: no logins from URLs, no <links> or mentions built from the error.
-// Logins go first, on the whole message and up to the last @ before the host (a password may hold an @), so
-// cutting the text to length can't leave half of one behind.
-const noLogins = (t) => String(t || '').replace(/\/\/[^\s/?#]*@/g, '//');
+// Logins go first, on the whole message, so cutting the text to length can't leave half of one behind. Everything
+// up to the last @ of the URL goes: a raw password may hold @ / ? #, and losing a path with an @ in it is fine.
+const noLogins = (t) => String(t || '').replace(/\/\/\S*@/g, '//');
 const plain = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const runErrors = reports.flatMap((r) => (r.data.errors || []).map((e) => plain(clean(noLogins(e.message), 300).split('\n')[0])));
 const broken = !total || runErrors.length > 0;
