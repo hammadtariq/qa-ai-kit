@@ -185,6 +185,15 @@ function detailedCase(cfg, c) {
 // Fields that change what a case says. Rewriting any of them sends the case back to Gate 1.
 const CONTENT_KEYS = ['title', 'custom_preconds', 'custom_steps_separated', 'custom_steps', 'custom_expected'];
 
+// Gate 1: never let the agent approve a case, whatever the review field ends up being called. An allowlist,
+// not a list of "approved" spellings: the only review value the agent may send is the configured draft.
+function refuseApproval(cfg, fields) {
+  const keys = Object.keys(fields || {}).filter((k) => (cfg.reviewField && k === cfg.reviewField.field) || /review_status$/.test(k));
+  if (keys.some((k) => !cfg.reviewField || String(fields[k]) !== String(cfg.reviewField.draft))) {
+    throw new TestRailError('Refused: the review status of a case is set by a person in TestRail (Gate 1). This server only marks cases as AI draft.');
+  }
+}
+
 function buildCaseBody(cfg, input) {
   const body = { title: input.title };
   if (input.priority_id) body.priority_id = input.priority_id;
@@ -348,13 +357,23 @@ const TOOLS = [
       required: ['section_id', 'cases'],
     },
     run: async (cfg, a) => {
+      for (const input of a.cases) refuseApproval(cfg, input.fields);
       const created = [];
-      for (const input of a.cases) {
-        const c = await api(cfg, 'POST', `add_case/${a.section_id}`, { body: buildCaseBody(cfg, input) });
-        created.push({ id: `C${c.id}`, title: c.title });
+      let failed = null;
+      for (const [i, input] of a.cases.entries()) {
+        try {
+          const c = await api(cfg, 'POST', `add_case/${a.section_id}`, { body: buildCaseBody(cfg, input) });
+          created.push({ id: `C${c.id}`, title: c.title });
+        } catch (e) {
+          if (!created.length) throw e;
+          // Some cases exist already: report them, or a retry of the whole batch would duplicate them.
+          failed = { title: input.title, error: e.message, not_attempted: a.cases.slice(i + 1).map((c) => c.title) };
+          break;
+        }
       }
       return {
         created,
+        ...(failed && { failed, warning: 'Stopped at the first failure. The cases under "created" now exist in TestRail: record their ids, and retry only the failed and not_attempted ones.' }),
         reviewUrl: `${cfg.url}/index.php?/suites/view/${cfg.suiteId || ''}&group_by=cases:section_id&group_id=${a.section_id}`,
         note: cfg.reviewField ? 'Marked as AI draft. A QA lead must approve them in TestRail (Gate 1).' : 'No review field configured; tell the QA lead which cases are new.',
       };
@@ -380,12 +399,7 @@ const TOOLS = [
       if (a.preconditions !== undefined) f.custom_preconds = a.preconditions;
       if (Array.isArray(a.steps)) f.custom_steps_separated = a.steps.map((s) => ({ content: s.content || '', expected: s.expected || '' }));
       if (!Object.keys(f).length) throw new TestRailError('Nothing to update: pass title, preconditions, steps or fields.');
-      // Gate 1: never let the agent approve a case, whatever the review field ends up being called.
-      const approved = cfg.reviewField ? cfg.reviewField.approved : 2;
-      const reviewKeys = Object.keys(f).filter((k) => (cfg.reviewField && k === cfg.reviewField.field) || /review_status$/.test(k));
-      if (reviewKeys.some((k) => f[k] === approved || String(f[k]).toLowerCase() === 'approved')) {
-        throw new TestRailError('Refused: approving a case is Gate 1 and must be done by a person in TestRail.');
-      }
+      refuseApproval(cfg, f);
       // An approved case that Claude rewrites is a new draft: a person reviews it again.
       const rewritten = Object.keys(f).some((k) => CONTENT_KEYS.includes(k));
       if (rewritten && cfg.reviewField) f[cfg.reviewField.field] = cfg.reviewField.draft;

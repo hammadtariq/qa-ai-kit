@@ -27,7 +27,8 @@
 // A case is a Gherkin scenario in the scenario column (Given/When/Then lines, And/But allowed), written in the
 // business's words. Files from before 0.6.0 use preconditions/steps/expected instead; both are read.
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { basename, dirname, join } from "node:path";
 import { readRecords, writeCsv } from "./lib/csv.mjs";
 import { trackerOf } from "./lib/specs.mjs";
@@ -1123,4 +1124,5 @@ function main() {
   fail("Commands: check, plan, payload, testrail, from-plan, migrate, apply-scores, set, tracker. See the header of this file.");
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) main();
+// realpath + pathToFileURL: a symlinked folder or a "#" in the path must not turn the script into a silent no-op.
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) main();

@@ -32,15 +32,42 @@ function scanCall(text, openIdx) {
   return text.length;
 }
 
-export function extractMatchers(text) {
+// The text with // and /* */ comments blanked out (strings kept), so a commented-out assertion counts as removed.
+function stripComments(text) {
+  let out = '';
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const start = i++;
+      while (i < text.length && text[i] !== ch) i += text[i] === '\\' ? 2 : 1;
+      out += text.slice(start, ++i);
+    } else if (ch === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 2;
+      out += ' ';
+    } else out += text[i++];
+  }
+  return out;
+}
+
+// Each matcher with what stands before its expect on that line ("await"), so putting the assertion behind
+// `if (false)` or `return;` on the same line reads as a change too.
+export function extractMatchers(source) {
   const out = [];
-  if (!text) return out;
+  if (!source) return out;
+  const text = stripComments(source);
   MATCHER_START.lastIndex = 0;
   let m;
   while ((m = MATCHER_START.exec(text))) {
     const open = m.index + m[0].length - 1;
     const end = scanCall(text, open);
-    out.push(text.slice(m.index, end).replace(/\s+/g, ' ').trim());
+    const at = text.lastIndexOf('expect', m.index);
+    const lead = at === -1 ? '' : text.slice(text.lastIndexOf('\n', at) + 1, at).replace(/\s+/g, ' ').trim();
+    const matcher = text.slice(m.index, end).replace(/\s+/g, ' ').trim();
+    out.push(lead ? `${lead} expect(…)${matcher}` : matcher);
   }
   return out;
 }
