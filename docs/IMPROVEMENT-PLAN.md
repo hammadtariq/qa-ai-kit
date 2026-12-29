@@ -346,7 +346,7 @@ Prompt changes today ship untested. Add `evals/`:
 
 ### Done when
 
-- The eval suite runs in CI on PRs that touch `skills/` or `templates/.qa/scripts/`.
+- The eval suite is run locally before PRs that touch `skills/` or `templates/.qa/scripts/`; the CI workflow is manual.
 
 As built (0.9.0), with small changes from the draft above:
 

@@ -1,27 +1,22 @@
 # The kit's eval suite (plugins/qa-kit/evals): discover and plan-feature run unattended on a sample app with
-# known bugs, and graders check the business context and the cases CSVs. Runs on PRs that change the skills,
-# the .qa scripts or the evals. Costs model calls: each run is capped by --max-cost-usd. The score threshold
+# known bugs, and graders check the business context and the cases CSVs. Manual only (Run workflow, needs the
+# ANTHROPIC_API_KEY secret): the evals are normally run locally before a PR that changes the skills, the .qa
+# scripts or the evals (plugins/qa-kit/evals/README.md). Costs model calls: each run is capped by --max-cost-usd. The score threshold
 # (0.8) absorbs noisy judges; hard-graders.mjs then fails the job on any failed deterministic grader.
 name: Kit - skill evals
 
 on:
-  pull_request:
-    paths:
-      - "plugins/qa-kit/skills/**"
-      - "plugins/qa-kit/templates/.qa/scripts/**"
-      - "plugins/qa-kit/evals/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: kit-evals-${{ github.event.pull_request.number || github.ref }}
+  group: kit-evals-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   evals:
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
@@ -65,10 +60,3 @@ jobs:
             evals-report.html
           retention-days: 14
           if-no-files-found: ignore
-
-  # Fork PRs get no secrets, so the evals can't run there; say so instead of a silent skip.
-  fork-notice:
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "::notice::Evals don't run on pull requests from forks (no secrets). A maintainer runs them with workflow_dispatch on the branch."
