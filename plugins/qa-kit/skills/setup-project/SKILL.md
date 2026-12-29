@@ -93,7 +93,7 @@ AskUserQuestion before the agents' browser starts: "Should the browser stay hidd
 Options: **Hidden (Recommended)**: no window, you keep working on other things (`false`); **Visible**: a
 browser window opens so you can watch, and it takes focus while it runs (`true`). Write the answer to
 `agents.headed`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"`, and if its output says
-`.mcp.json` changed, ask the user to restart Claude Code. Don't ask again once it's `true` or `false`; the
+`.mcp.json` changed, ask the user to restart Claude Code. With no person in the session (CI, an unattended run), don't ask: leave it unset, which is hidden. Don't ask again once it's `true` or `false`; the
 user changes it by editing the value and re-running the script.
 
 ```bash
