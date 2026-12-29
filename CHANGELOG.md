@@ -10,15 +10,18 @@ generate run.
   no path. The planner now goes through the playbook's dirty-path catalogue kind by kind for each risk and
   writes `**Path:**` on each scenario; pruning never merges across kinds; the independent scorer no longer
   treats user mistakes (double-submit, typo, old tab) as "rare". Evals grade the mix.
-- **Headless agents.** `patch-agents.mjs` adds `--headless` to the `playwright-test` MCP server, so the
-  planner, generator and healer no longer open a window. To watch: `"agents": { "headed": true }` in
-  `.qa/config.json`, re-run `patch-agents.mjs`, restart Claude Code.
+- **Hidden or visible browser, the user's choice.** `setup-project` asks once (existing projects: the next
+  `plan-feature` or `generate-tests`) and stores the answer in `agents.headed` in `.qa/config.json`.
+  `patch-agents.mjs` adds `--headless` to the `playwright-test` MCP server unless it is `true`, so by
+  default the planner, generator and healer no longer open a window. To change it: edit the value, re-run
+  `patch-agents.mjs`, restart Claude Code.
 
 Upgrading from 0.9.x:
 
 1. `/plugin marketplace update qa-ai-kit`.
 2. Copy `.qa/scripts/cases.mjs` from `templates/`.
-3. Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"` and restart Claude Code (headless browser).
+3. Nothing to do for the browser: the next plan or generate run asks hidden or visible, then patches
+   `.mcp.json` (restart Claude Code when it says so).
 4. Set `"kitVersion": "0.10.0"` in `.qa/config.json`. Existing CSVs keep working; the `path` column appears
    the next time `cases.mjs` writes the file, and `check` then asks you to fill it.
 

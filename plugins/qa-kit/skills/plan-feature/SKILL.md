@@ -76,11 +76,18 @@ Make sure the app is reachable first: `BASE_URL`, or the local dev server from `
 `app.readyPath` once with `curl` until it answers, so the first page compile happens before the agent starts.
 
 Check that the browser agents are guarded: `.mcp.json` runs `playwright-test` through
-`.qa/scripts/mcp-guard.mjs` with `--headless` at the end of its `args` (no browser window, so the user can
-keep working; left out only when `agents.headed` is `true` in `.qa/config.json`, for someone who wants to
-watch) and the planner agent has the "When the browser gets stuck" block. If not, run
+`.qa/scripts/mcp-guard.mjs` with `--headless` at the end of its `args` (no browser window; left out only when the user chose a visible browser, `agents.headed` `true`
+in `.qa/config.json`, see "Browser window" below) and the planner agent has the "When the browser gets stuck" block. If not, run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"` (copy `mcp-guard.mjs` from the kit's templates first if
 it's missing) and ask the user to restart Claude Code so the MCP server restarts behind the guard.
+
+**Browser window: ask once.** If `agents.headed` in `.qa/config.json` is missing or `null`, ask the user with
+AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests?"
+Options: **Hidden (Recommended)**: no window, you keep working on other things (`false`); **Visible**: a
+browser window opens so you can watch, and it takes focus while it runs (`true`). Write the answer to
+`agents.headed`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"`, and if its output says
+`.mcp.json` changed, ask the user to restart Claude Code. Don't ask again once it's `true` or `false`; the
+user changes it by editing the value and re-running the script.
 
 Use the **playwright-test-planner** agent, **one business-risk group per run** (three or four scenarios),
 so a run that gets stuck loses little. Give it:
