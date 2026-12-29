@@ -66,7 +66,8 @@ const TYPES = ["Functional", "Security", "Regression", "Performance", "Usability
 // The cheapest test level that can catch the problem. Empty means ui. unit rows are never pushed to TestRail.
 const LEVELS = ["ui", "api", "unit"];
 const levelOf = (r) => (r.level || "ui").trim().toLowerCase();
-// happy: everything goes right. dirty: bad input, repeats, wrong role, wrong order, bad timing, recovery.
+// dirty: someone or something misbehaves: bad input, acting twice or out of order, a wrong role or another organization's record, bad timing, a failure and the recovery.
+// happy: everyone acts correctly, whatever the rule is about.
 const PATHS = ["happy", "dirty"];
 const pathOf = (r) => (r.path || "").trim().toLowerCase();
 const DEFAULT_BUDGET = { low: 6, medium: 12, high: 20 };
@@ -775,7 +776,7 @@ function caseFromBlock(text, section) {
       else if (k === "key") r.key = v;
       else if (k === "risks") r.risks = v.replace(/\s*,\s*/g, ";");
       else if (k === "level") r.level = v;
-      else if (k === "path") r.path = v.toLowerCase();
+      else if (k === "path") r.path = (v.match(/\b(happy|dirty)\b/i) || [v])[0].toLowerCase();
       else if (k === "score") r.score = v;
       else if (k === "section") r.section = v;
       else if (k === "source") source.push(v);

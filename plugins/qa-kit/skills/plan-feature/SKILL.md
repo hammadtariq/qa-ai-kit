@@ -75,19 +75,19 @@ Make sure the app is reachable first: `BASE_URL`, or the local dev server from `
 `.qa/config.json` (start it in a separate terminal so the agent doesn't wait on a cold compile). Load
 `app.readyPath` once with `curl` until it answers, so the first page compile happens before the agent starts.
 
-Check that the browser agents are guarded: `.mcp.json` runs `playwright-test` through
-`.qa/scripts/mcp-guard.mjs` with `--headless` at the end of its `args` (no browser window; left out only when the user chose a visible browser, `agents.headed` `true`
-in `.qa/config.json`, see "Browser window" below) and the planner agent has the "When the browser gets stuck" block. If not, run
-`node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"` (copy `mcp-guard.mjs` from the kit's templates first if
-it's missing) and ask the user to restart Claude Code so the MCP server restarts behind the guard.
-
 **Browser window: ask once.** If `agents.headed` in `.qa/config.json` is missing or `null`, ask the user with
-AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests?"
+AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests? (Saved for this project, for everyone who uses the repo.)"
 Options: **Hidden (Recommended)**: no window, you keep working on other things (`false`); **Visible**: a
 browser window opens so you can watch, and it takes focus while it runs (`true`). Write the answer to
 `agents.headed`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"`, and if its output says
 `.mcp.json` changed, ask the user to restart Claude Code. With no person in the session (CI, an unattended run), don't ask: leave it unset, which is hidden. Don't ask again once it's `true` or `false`; the
 user changes it by editing the value and re-running the script.
+
+Check that the browser agents are guarded: `.mcp.json` runs `playwright-test` through
+`.qa/scripts/mcp-guard.mjs` with `--headless` at the end of its `args` (no browser window; left out only when the user chose a visible browser, `agents.headed` `true`
+in `.qa/config.json`, see "Browser window" above) and the planner agent has the "When the browser gets stuck" block. If not, run
+`node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"` (copy `mcp-guard.mjs` from the kit's templates first if
+it's missing) and ask the user to restart Claude Code so the MCP server restarts behind the guard.
 
 Use the **playwright-test-planner** agent, **one business-risk group per run** (three or four scenarios),
 so a run that gets stuck loses little. Give it:
@@ -100,9 +100,9 @@ so a run that gets stuck loses little. Give it:
 - these instructions: design from business risks, not screens; for each risk explore the happy path
   once, then spend the rest of the run on dirty paths: go through the playbook's catalogue kind by kind
   (bad input, state abuse, permission abuse through UI and API, integrity across features, repeats, time
-  and money, recovery), actually try each one in the app, and write a scenario for every kind that can
-  happen here; list the kinds that can't under `## Left out` with the reason. More dirty-path scenarios
-  than happy-path ones, every run. Check the downstream screens the owner would look at; record concrete values (amounts, quantities, statuses) for expected results; skip
+  and money, recovery), actually try them in the app, and write scenarios for the kinds that matter
+  most for this risk; list the rest under `## Left out` with the reason. More dirty-path scenarios than
+  happy-path ones, every run; a scenario is dirty only when someone or something misbehaves: bad input, acting twice or out of order, a wrong role or another organization's record, bad timing, a failure and the recovery. Check the downstream screens the owner would look at; record concrete values (amounts, quantities, statuses) for expected results; skip
   anything existing cases already cover and any open question until the QA lead answers it; follow the UI
   notes in CLAUDE.md. If clicking a dropdown option times out, it's a hidden accessibility copy: type the
   option's text in the field and press Enter instead of retrying the click. Two attempts per step; anything
@@ -153,6 +153,10 @@ node .qa/scripts/cases.mjs from-plan specs/<feature-slug>.md specs/cases/<featur
 the `scenario` column as they are. If the planner wrote numbered steps instead, `from-plan` converts them
 mechanically and marks the row `Rewrite: converted to Given/When/Then, check the wording`: reword those
 scenarios in business terms (playbook section 5) before going on.
+
+If `from-plan` or `check` doesn't know `path` (no `Paths:` line in `check`'s output, or "Unknown column
+path"), the project's `.qa/scripts/cases.mjs` is from before 0.10.0: copy it from
+`${CLAUDE_PLUGIN_ROOT}/templates/.qa/scripts/cases.mjs` and run `from-plan` again with `--force`.
 
 Then, per row, fill what the planner can't know: `path` where it's missing, `risks` (ranks from the business context), `type`,
 `why_it_matters`, and `known_issue` for rows that look wrong in the code (with the question it depends on).

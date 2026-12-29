@@ -350,7 +350,7 @@ test("a migrated row keeps the same TestRail step count and id", () => {
   assert.equal(after.title, before.title);
 });
 
-test("path: more happy than dirty cases warns; a bad value is an error; old files without the column are left alone", () => {
+test("path: more happy than dirty cases warns; a bad value is an error; files without the column get no warning until cases.mjs rewrites them", () => {
   const rows = [row({ path: "happy" }), row({ key: "RF-02", path: "happy" }, 3), row({ key: "RF-03" }, 4)];
   const res = checkCases(rows, { risks: [], glossary: null }, COLUMNS);
   assert.match(res.warnings.join("\n"), /2 happy-path and 1 dirty-path cases.*RF-01, RF-02/);
@@ -359,4 +359,9 @@ test("path: more happy than dirty cases warns; a bad value is an error; old file
   const old = COLUMNS.filter((c) => c !== "path");
   assert.equal(checkCases([row({ path: "" })], { risks: [], glossary: null }, old).warnings.join("\n"), "");
   assert.match(checkCases([row({ path: "" })], { risks: [], glossary: null }, COLUMNS).warnings.join("\n"), /1 live case\(s\) have no path/);
+});
+
+test("from-plan reads the path word out of an embellished Path line", () => {
+  const plan = "## Test Scenarios\n\n### 1. Refunds\n\n#### 1.1. A refund is refused\n\n**Priority:** P1 · **Path:** Dirty (bad input)\n\n```gherkin\n" + SCENARIO + "\n```\n";
+  assert.equal(planToRows(plan, "RF")[0].path, "dirty");
 });

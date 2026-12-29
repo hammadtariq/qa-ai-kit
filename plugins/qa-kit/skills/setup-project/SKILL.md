@@ -89,7 +89,7 @@ It prints JSON with `created`, `merged`, `skipped` and `detected` (package manag
 ## 5. Playwright test agents
 
 **Browser window: ask once.** If `agents.headed` in `.qa/config.json` is missing or `null`, ask the user with
-AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests?"
+AskUserQuestion before the agents' browser starts: "Should the browser stay hidden while Claude tests? (Saved for this project, for everyone who uses the repo.)"
 Options: **Hidden (Recommended)**: no window, you keep working on other things (`false`); **Visible**: a
 browser window opens so you can watch, and it takes focus while it runs (`true`). Write the answer to
 `agents.headed`, run `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"`, and if its output says

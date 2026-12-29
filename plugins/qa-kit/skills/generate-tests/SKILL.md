@@ -43,7 +43,7 @@ write a second test for the same case. If nothing is left, say so and stop.
 Create a branch `qa/tests-<feature-slug>`. The generator drives the same guarded browser as the planner:
 check `.mcp.json` runs `playwright-test` through `.qa/scripts/mcp-guard.mjs` with `--headless`
 unless the user chose a visible browser (`agents.headed` in `.qa/config.json`; if it's missing or `null`,
-ask as in `plan-feature` step 3, "Browser window: ask once", before starting), and never pass `--headed`, `--ui` or `--debug` to the test command in step 3. If it
+ask first, as "Browser window: ask once" in `${CLAUDE_PLUGIN_ROOT}/skills/plan-feature/SKILL.md` says), and never pass `--headed`, `--ui` or `--debug` to the test command in step 3. If it
 runs in the background, start `node .qa/scripts/mcp-guard.mjs --watch --stale=120` next to it. Cases it
 reports under "Not explored", or that a stuck run was on, go to the user with AskUserQuestion (hint, explore
 by hand, skip, retry) instead of being retried blindly.
