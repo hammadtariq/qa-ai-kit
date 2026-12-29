@@ -1,6 +1,6 @@
 {
   "name": "CLIENT_PROJECT_NAME",
-  "kitVersion": "0.9.0",
+  "kitVersion": "0.10.0",
   "testDir": "e2e",
   "playwrightDir": ".",
   "app": {
@@ -26,6 +26,7 @@
     "automatedField": null
   },
   "agents": {
+    "headed": false,
     "toolTimeouts": {
       "browser_*": 45000,
       "browser_navigate*": 90000,

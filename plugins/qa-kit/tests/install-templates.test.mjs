@@ -96,7 +96,16 @@ test("patch-agents in standalone: the guarded MCP server runs qa/'s Playwright w
   execFileSync("node", [join(PLUGIN, "scripts", "patch-agents.mjs"), dir], { encoding: "utf8" });
   const srv = JSON.parse(read(dir, ".mcp.json")).mcpServers["playwright-test"];
   assert.equal(srv.command, "node");
-  assert.deepEqual(srv.args, [".qa/scripts/mcp-guard.mjs", "--", "qa/node_modules/.bin/playwright", "run-test-mcp-server", "-c", "qa"]);
+  assert.deepEqual(srv.args, [".qa/scripts/mcp-guard.mjs", "--", "qa/node_modules/.bin/playwright", "run-test-mcp-server", "-c", "qa", "--headless"]);
+
+  // agents.headed: true takes the flag off an already guarded server; false puts it back.
+  const rerun = (headed) => {
+    writeFileSync(join(dir, ".qa", "config.json"), JSON.stringify({ playwrightDir: "qa", agents: { headed } }));
+    execFileSync("node", [join(PLUGIN, "scripts", "patch-agents.mjs"), dir], { encoding: "utf8" });
+    return JSON.parse(read(dir, ".mcp.json")).mcpServers["playwright-test"].args.includes("--headless");
+  };
+  assert.equal(rerun(true), false);
+  assert.equal(rerun(false), true);
 });
 
 test("--with=a11y: the axe helper, its notes, and the package to install (in qa/package.json when standalone)", () => {

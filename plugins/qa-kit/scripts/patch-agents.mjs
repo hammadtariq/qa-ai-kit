@@ -7,7 +7,8 @@
 // - healer: healing rules (locators, waits and navigation only; never assertions)
 // - planner, generator: what to do when the browser gets stuck (the QA Kit guard's timeout errors)
 // - .mcp.json: runs the playwright-test server through .qa/scripts/mcp-guard.mjs (per-tool time limits), and in
-//   standalone mode (`playwrightDir` "qa" in .qa/config.json) from qa/'s Playwright with its config
+//   standalone mode (`playwrightDir` "qa" in .qa/config.json) from qa/'s Playwright with its config; the agents'
+//   browser runs headless (no window) unless `agents.headed` is true in .qa/config.json
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
@@ -78,7 +79,25 @@ if (existsSync(mcpPath)) {
   if (srv) {
     let args = srv.args || [];
     const guarded = srv.command === "node" && String(args[0] || "").endsWith("mcp-guard.mjs");
-    if (!guarded) {
+    // No browser window while the agents work, so the user can keep working; `agents.headed: true` to watch.
+    let headed = false;
+    try {
+      headed = JSON.parse(readFileSync(join(dir, ".qa/config.json"), "utf8")).agents?.headed === true;
+    } catch {}
+    const withWindow = (a) =>
+      !a.includes("run-test-mcp-server") || a.includes("--headless") !== headed
+        ? a
+        : headed
+        ? a.filter((x) => x !== "--headless")
+        : [...a, "--headless"];
+    if (guarded) {
+      const next = withWindow(args);
+      if (next !== args) {
+        mcp.mcpServers["playwright-test"] = { ...srv, args: next };
+        writeFileSync(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
+        done.push(`.mcp.json (browser ${headed ? "headed" : "headless"}; restart Claude Code to apply)`);
+      } else done.push(".mcp.json (already guarded)");
+    } else {
       let server = [srv.command, ...args];
       // Standalone: there's no Playwright at the root, so run qa/'s with qa/'s config.
       const pwDir = playwrightDirOf(dir);
@@ -89,11 +108,11 @@ if (existsSync(mcpPath)) {
       mcp.mcpServers["playwright-test"] = {
         ...srv,
         command: "node",
-        args: [".qa/scripts/mcp-guard.mjs", "--", ...server],
+        args: [".qa/scripts/mcp-guard.mjs", "--", ...withWindow(server)],
       };
       writeFileSync(mcpPath, JSON.stringify(mcp, null, 2) + "\n");
-      done.push(".mcp.json (playwright-test runs through .qa/scripts/mcp-guard.mjs)");
-    } else done.push(".mcp.json (already guarded)");
+      done.push(`.mcp.json (playwright-test runs through .qa/scripts/mcp-guard.mjs, ${headed ? "headed" : "headless"})`);
+    }
     if (!existsSync(join(dir, ".qa/scripts/mcp-guard.mjs")))
       missing.push(".qa/scripts/mcp-guard.mjs (copy it from the kit's templates)");
   } else missing.push(".mcp.json playwright-test server");

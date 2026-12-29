@@ -76,7 +76,9 @@ Make sure the app is reachable first: `BASE_URL`, or the local dev server from `
 `app.readyPath` once with `curl` until it answers, so the first page compile happens before the agent starts.
 
 Check that the browser agents are guarded: `.mcp.json` runs `playwright-test` through
-`.qa/scripts/mcp-guard.mjs` and the planner agent has the "When the browser gets stuck" block. If not, run
+`.qa/scripts/mcp-guard.mjs` with `--headless` at the end of its `args` (no browser window, so the user can
+keep working; left out only when `agents.headed` is `true` in `.qa/config.json`, for someone who wants to
+watch) and the planner agent has the "When the browser gets stuck" block. If not, run
 `node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"` (copy `mcp-guard.mjs` from the kit's templates first if
 it's missing) and ask the user to restart Claude Code so the MCP server restarts behind the guard.
 
@@ -89,15 +91,17 @@ so a run that gets stuck loses little. Give it:
 - the seed test `<testDir>/seed.spec.ts` (`testDir` from `.qa/config.json`)
 - the output file `specs/<feature-slug>.md`
 - these instructions: design from business risks, not screens; for each risk explore the happy path
-  and the realistic dirty paths from the playbook (bad input, state abuse, permission abuse through UI and
-  API, integrity across features, repeats, time and money, recovery) and check the downstream screens the
-  owner would look at; record concrete values (amounts, quantities, statuses) for expected results; skip
+  once, then spend the rest of the run on dirty paths: go through the playbook's catalogue kind by kind
+  (bad input, state abuse, permission abuse through UI and API, integrity across features, repeats, time
+  and money, recovery), actually try each one in the app, and write a scenario for every kind that can
+  happen here; list the kinds that can't under `## Left out` with the reason. More dirty-path scenarios
+  than happy-path ones, every run. Check the downstream screens the owner would look at; record concrete values (amounts, quantities, statuses) for expected results; skip
   anything existing cases already cover and any open question until the QA lead answers it; follow the UI
   notes in CLAUDE.md. If clicking a dropdown option times out, it's a hidden accessibility copy: type the
   option's text in the field and press Enter instead of retrying the click. Two attempts per step; anything
   still blocked goes under `## Not explored` with what was tried, and the agent moves on.
 - **how to write each scenario** (playbook section 5): under its `#### <n>. <title>` heading (title in 12
-  words or fewer, in the business's words), a `**Priority:** P1` line, then a fenced ` ```gherkin ` block of
+  words or fewer, in the business's words), a `**Priority:** P1 · **Path:** dirty` line (`happy` or `dirty`), then a fenced ` ```gherkin ` block of
   Given/When/Then lines using the glossary's terms and example names: no click, button, field, page,
   selector or URL in it; Thens with concrete values a person can see; 3-7 lines; a journey has at most 4
   When/Then pairs. Several inputs for one behaviour: `<placeholders>` in the block and a Markdown table
@@ -143,7 +147,7 @@ the `scenario` column as they are. If the planner wrote numbered steps instead, 
 mechanically and marks the row `Rewrite: converted to Given/When/Then, check the wording`: reword those
 scenarios in business terms (playbook section 5) before going on.
 
-Then, per row, fill what the planner can't know: `risks` (ranks from the business context), `type`,
+Then, per row, fill what the planner can't know: `path` where it's missing, `risks` (ranks from the business context), `type`,
 `why_it_matters`, and `known_issue` for rows that look wrong in the code (with the question it depends on).
 Shared Given lines for a whole section go in each row's `background`. Use
 `node .qa/scripts/cases.mjs set <csv> <KEY> <column>=<value>` or edit the file. Leave `testrail_id` and
@@ -156,6 +160,9 @@ Apply the playbook's "No junk" rules in the CSV before handing it over:
 - merge per-field validation into one row with a `data` table, and per-role checks of one action into one row;
 - turn fragments of one business chain into a journey row with a checkpoint per step;
 - drop page-loads, button-exists and duplicate cases, and anything that can't realistically fail;
+- at least half the live rows are dirty paths: `check` warns when happy-path rows outnumber them. Fix it by
+  folding happy fragments into one journey per outcome and by adding the catalogue kinds no row covers yet
+  (send the planner back for those), never by relabelling a row;
 - keep a known-bug case in its own row so its failure doesn't hide the healthy checks;
 - set each row's `level` to the cheapest test that can catch it (playbook section 4): a validation table
   is `api` plus at most one `ui` row proving the message reaches the user; a pure calculation with no screen
@@ -191,8 +198,8 @@ out) above the generated block, and a short "Merged / dropped" list at the end.
 
 Tell the user, briefly:
 
-1. a **risk → case** table (from `check`'s coverage, with priorities and scores), and the count against
-   the tier's budget;
+1. a **risk → case** table (from `check`'s coverage, with priorities and scores), the count against
+   the tier's budget, and how many cases are happy and dirty paths (`check`'s "Paths" line);
 2. risks **not** covered and why;
 3. cases merged or dropped, one line each, and the reviewer's suggestions to merge, drop or rewrite;
    `unit` rows listed separately as "for developers" (they aren't pushed to TestRail);

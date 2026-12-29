@@ -45,7 +45,11 @@ Write cases about *those* things, in the business's words (the glossary).
 
 ## 3. Cover the dirty paths that matter
 
-Pick from this catalogue the items that are realistic for the feature. Each one needs a business reason.
+Happy paths rarely find anything: the developer already ran them. **At least half of the live cases are
+dirty paths** (`path` = `dirty`; `check` warns otherwise), and each business outcome gets one happy-path
+case at most, usually the journey. For every risk the feature touches, go down this catalogue kind by kind
+and either write the case or say in the plan's "Left out" list why that kind can't happen here. Each case
+needs a business reason.
 
 | Kind | Examples |
 | --- | --- |
@@ -74,6 +78,8 @@ Before handing cases over, prune:
 - **Drop** cases that only prove a page loads or something exists, that restate another case with a value
   of no business significance, that can't realistically fail, or that existing cases already cover.
 - **Merge** cases whose actions are the same and only the expected value differs; use a data table.
+  Never merge across catalogue kinds: a table of bad inputs, a double-submit and a wrong-role attempt are
+  three cases. When cutting to budget, fold happy-path fragments into the journey before dropping a dirty path.
 - **Place each check at the cheapest level that can catch it** (`level` column). `ui` (the default) when
   the risk is in what a person sees or does; `api` when the browser adds nothing, such as a table of 20
   inputs and their messages (Playwright's `request`, still reported to TestRail), plus at most one `ui`
@@ -119,7 +125,8 @@ seconds and say whether it matters.
 - **`background`:** Given lines every case in a section shares ("Given the store sells in PKR"). Write them
   in each row's `background` cell; the plan prints them once per section.
 
-Also fill per row: `priority` from business impact × likelihood (P1 = money, stock, access or data loss in
+Also fill per row: `path` (`happy` when everything goes right; `dirty` for anything from section 3's
+catalogue, including a journey whose point is the cancel, edit or retry in the middle), `priority` from business impact × likelihood (P1 = money, stock, access or data loss in
 a common flow; P2 = wrong but recoverable, or rare; P3 = cosmetic or convenience), `type` (Functional,
 Security for permission and tenant cases, Regression for journeys guarding existing behaviour), `risks`
 and one line of `why_it_matters`.

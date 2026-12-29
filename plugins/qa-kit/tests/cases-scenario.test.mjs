@@ -36,6 +36,7 @@ const row = (over = {}, n = 2) => ({
   title: "A refund can never be more than the customer paid",
   priority: "P1",
   type: "Functional",
+  path: "dirty",
   risks: "",
   why_it_matters: "The store pays out money it never took",
   background: "",
@@ -347,4 +348,15 @@ test("a migrated row keeps the same TestRail step count and id", () => {
   assert.equal(after.testrail_id, before.testrail_id);
   assert.equal(after.steps.length, before.steps.length);
   assert.equal(after.title, before.title);
+});
+
+test("path: more happy than dirty cases warns; a bad value is an error; old files without the column are left alone", () => {
+  const rows = [row({ path: "happy" }), row({ key: "RF-02", path: "happy" }, 3), row({ key: "RF-03" }, 4)];
+  const res = checkCases(rows, { risks: [], glossary: null }, COLUMNS);
+  assert.match(res.warnings.join("\n"), /2 happy-path and 1 dirty-path cases.*RF-01, RF-02/);
+  assert.deepEqual([res.summary.happy, res.summary.dirty], [2, 1]);
+  assert.match(checkCases([row({ path: "sad" })], { risks: [], glossary: null }, COLUMNS).errors.join("\n"), /path "sad"/);
+  const old = COLUMNS.filter((c) => c !== "path");
+  assert.equal(checkCases([row({ path: "" })], { risks: [], glossary: null }, old).warnings.join("\n"), "");
+  assert.match(checkCases([row({ path: "" })], { risks: [], glossary: null }, COLUMNS).warnings.join("\n"), /1 live case\(s\) have no path/);
 });

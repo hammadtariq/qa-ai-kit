@@ -98,7 +98,8 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/patch-agents.mjs"
 `init-agents` replaces `.mcp.json` and the agent files; the merge puts back any servers the repo had, and
 `patch-agents.mjs` adds the agency rules to the healer, planner and generator and runs `playwright-test`
 through `.qa/scripts/mcp-guard.mjs` (per-tool time limits, so a stuck browser action errors instead of
-hanging); in standalone mode it also points the server at `qa/`'s Playwright and config. Re-run both after every `init-agents`. The TestRail server
+hanging) and headless (no browser window; `"agents": { "headed": true }` in `.qa/config.json` plus a re-run
+shows it); in standalone mode it also points the server at `qa/`'s Playwright and config. Re-run both after every `init-agents`. The TestRail server
 comes from this plugin, so it does not need to be in `.mcp.json`. If `init-agents` wrote its own
 `seed.spec.ts` next to the template's `<folder>/seed.spec.ts`, keep the template one and delete the other.
 
