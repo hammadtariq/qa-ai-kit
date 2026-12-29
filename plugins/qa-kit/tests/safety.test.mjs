@@ -73,7 +73,7 @@ async function callTool(name, args, { config, failAt = 0 } = {}) {
 const REVIEW = { reviewField: { field: "custom_case_review_status", draft: 1, approved: 2 } };
 
 test("testrail: approving a case is refused as a number, as text, and on new cases without a review field", async () => {
-  for (const value of [2, "2", "Approved"]) {
+  for (const value of [2, "2", "Approved", " 2", 3]) {
     const res = await callTool("testrail_update_case", { case_id: "C5", fields: { custom_case_review_status: value } }, { config: REVIEW });
     assert.match(res.text, /^Refused/, `value ${JSON.stringify(value)}`);
     assert.equal(res.requests.length, 0);
@@ -113,6 +113,10 @@ test("digest: a run that crashed or left no report is red, never green", () => {
   const crashed = digest({ suites: [], stats: stats(), errors: [{ message: "Error: Process from config.webServer was not able to start.\n  at x" }] });
   assert.match(crashed, /^:red_circle:[\s\S]*did not complete:\* Error: Process from config\.webServer was not able to start\.\n/);
   assert.match(digest({ suites: [], stats: stats({ expected: 4 }) }), /^:large_green_circle:/);
+  // The error is plain text in Slack: no login from a URL, no link or mention markup.
+  const unsafe = digest({ suites: [], stats: stats(), errors: [{ message: "connect to https://qa:s3cret@db.test failed <!channel>" }] });
+  assert.match(unsafe, /connect to https:\/\/db\.test failed &lt;!channel&gt;/);
+  assert.doesNotMatch(unsafe, /s3cret/);
 });
 
 // ---------------------------------------------------------------- scripts run from any folder

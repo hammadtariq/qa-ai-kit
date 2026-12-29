@@ -185,13 +185,12 @@ function detailedCase(cfg, c) {
 // Fields that change what a case says. Rewriting any of them sends the case back to Gate 1.
 const CONTENT_KEYS = ['title', 'custom_preconds', 'custom_steps_separated', 'custom_steps', 'custom_expected'];
 
-// Gate 1: never let the agent approve a case, whatever the review field ends up being called.
-// Compared as text: TestRail takes "2" for 2.
+// Gate 1: never let the agent approve a case, whatever the review field ends up being called. An allowlist,
+// not a list of "approved" spellings: the only review value the agent may send is the configured draft.
 function refuseApproval(cfg, fields) {
-  const approved = cfg.reviewField ? cfg.reviewField.approved : 2;
   const keys = Object.keys(fields || {}).filter((k) => (cfg.reviewField && k === cfg.reviewField.field) || /review_status$/.test(k));
-  if (keys.some((k) => String(fields[k]) === String(approved) || String(fields[k]).toLowerCase() === 'approved')) {
-    throw new TestRailError('Refused: approving a case is Gate 1 and must be done by a person in TestRail.');
+  if (keys.some((k) => !cfg.reviewField || String(fields[k]) !== String(cfg.reviewField.draft))) {
+    throw new TestRailError('Refused: the review status of a case is set by a person in TestRail (Gate 1). This server only marks cases as AI draft.');
   }
 }
 
