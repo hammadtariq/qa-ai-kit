@@ -54,11 +54,11 @@ One case: add `--case plan-refunds` (a `[...]` class in the glob matches nothing
 report lands in `evals/results/<timestamp>/` (gitignored). `--scaffold` runs `setup.sh`, which copies the
 sample app and runs the installer as you; these are the kit's own files.
 
-CI (`.github/workflows/kit-evals.yml` at the repo root) runs the suite on PRs that change `skills/`,
-`templates/.qa/scripts/` or `evals/`, with the `ANTHROPIC_API_KEY` secret, a 0.8 score threshold and a
-cost cap; then `hard-graders.mjs` fails the job if any deterministic grader failed in any run. Pull requests
-from forks get no secrets, so the job doesn't run there (a notice says so); run it with workflow_dispatch.
-Neither workflow has run on GitHub yet. `kit-tests.yml` runs the script tests on every plugin change.
+Run the suite locally, as above, before a PR that changes `skills/`, `templates/.qa/scripts/` or `evals/`,
+and post the scores on the PR. It needs `bubblewrap` and `socat` on Linux (the Bash sandbox), and then
+`node evals/hard-graders.mjs <result json>` fails if any deterministic grader failed in any run.
+`.github/workflows/kit-evals.yml` at the repo root does the same in CI, but only when started by hand
+(Run workflow), with the `ANTHROPIC_API_KEY` secret, a 0.8 score threshold and a cost cap. `kit-tests.yml` runs the script tests on every plugin change.
 
 Cost and time, one run each with Sonnet (2026-10-29): discover $0.24 in about a minute, each plan case
 about $0.45 to $0.60 in 3 to 4 minutes, so the suite is about $2 and 15 minutes. All four cases passed
