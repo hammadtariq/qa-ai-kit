@@ -117,6 +117,10 @@ test("digest: a run that crashed or left no report is red, never green", () => {
   const unsafe = digest({ suites: [], stats: stats(), errors: [{ message: "connect to https://qa:s3cret@db.test failed <!channel>" }] });
   assert.match(unsafe, /connect to https:\/\/db\.test failed &lt;!channel&gt;/);
   assert.doesNotMatch(unsafe, /s3cret/);
+  // A password with an @ in it, and a login that straddles the 300-character cut.
+  const tricky = digest({ suites: [], stats: stats(), errors: [{ message: `${"x".repeat(285)} https://qa:p@ss@w0rd@db.test/app down` }] });
+  assert.doesNotMatch(tricky, /p@ss|w0rd|qa:/);
+  assert.match(tricky, /x https:\/\/db\./);
 });
 
 // ---------------------------------------------------------------- scripts run from any folder

@@ -63,8 +63,11 @@ const total = s.expected + s.unexpected + s.flaky;
 const passRate = total ? Math.round(((s.expected + s.flaky) / total) * 1000) / 10 : 0;
 // A run that crashed before any test (app didn't start, no report) has 0 failures; it must not look clean.
 // The first line only, as plain text for Slack: no logins from URLs, no <links> or mentions built from the error.
-const plain = (t) => t.replace(/\/\/[^/\s@]+@/g, '//').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const runErrors = reports.flatMap((r) => (r.data.errors || []).map((e) => plain(clean(e.message, 300).split('\n')[0])));
+// Logins go first, on the whole message and up to the last @ before the host (a password may hold an @), so
+// cutting the text to length can't leave half of one behind.
+const noLogins = (t) => String(t || '').replace(/\/\/[^\s/?#]*@/g, '//');
+const plain = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const runErrors = reports.flatMap((r) => (r.data.errors || []).map((e) => plain(clean(noLogins(e.message), 300).split('\n')[0])));
 const broken = !total || runErrors.length > 0;
 const icon = s.unexpected || broken ? ':red_circle:' : s.flaky ? ':large_yellow_circle:' : ':large_green_circle:';
 const project = cfg.name || env.GITHUB_REPOSITORY || 'QA';
