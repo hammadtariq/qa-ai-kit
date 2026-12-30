@@ -9,6 +9,7 @@ and only push to the test management tool once the set is right. The plan's scen
 node .qa/scripts/cases.mjs check specs/cases/<feature>.csv          # validate, writing rules, risk coverage
 node .qa/scripts/cases.mjs plan  specs/cases/<feature>.csv          # regenerate the plan's scenarios
 node .qa/scripts/cases.mjs testrail specs/cases/<feature>.csv       # TestRail CSV-import file (Keep rows)
+node .qa/scripts/cases.mjs export specs/cases/<feature>.csv --as=<template.csv>   # another tool's CSV layout (Keep rows)
 node .qa/scripts/cases.mjs migrate specs/cases/<feature>.csv        # old steps/expected rows -> Given/When/Then
 ```
 
@@ -100,3 +101,32 @@ The CSV doesn't depend on TestRail. Most tools import CSV with one row per case 
 which is this file as it is: map `title`, `scenario`, `priority` and `type` in the tool's import screen
 (tools with a BDD or Gherkin case type take `scenario` directly) and filter to `decision = Keep`. For tools that want one row per step (TestRail's
 importer does), use `cases.mjs testrail`.
+
+To hand the cases to a tool with its own import template, export them in that layout:
+
+```
+node .qa/scripts/cases.mjs export specs/cases/<feature>.csv --as=<the tool's template.csv>
+```
+
+It writes `reports/<feature>-export.csv` with the template's columns (its header row; sample rows are ignored),
+one row per `Keep` case, and lists the columns it had nothing for. Save the template as
+`.qa/export-template.csv` to leave out `--as`. Columns are filled by name, whatever the case or spacing:
+
+| Template column                                  | Filled with                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| Title, Name, Summary                             | `title`                                                            |
+| Priority, Status, Type                           | the tool's own names, from `export` in `.qa/config.json` (below)   |
+| Steps, Steps to Reproduce, Test Steps            | Given and When lines, numbered (then the data table)               |
+| Expected, Expected Result(s)                     | Then lines; "After step N:" when there are several steps           |
+| Preconditions                                    | Given lines (they are then left out of the steps)                  |
+| Actual Result                                    | `known_issue`                                                      |
+| Description                                      | `why_it_matters`                                                   |
+| Labels, Tags                                     | the row's key, section and level                                   |
+| ID, Case ID                                      | the row's key                                                      |
+| any column of this file (`key`, `scenario`, ...) | that cell as it is                                                 |
+
+The export is one-way: change cases in this CSV and export again.
+
+```json
+"export": { "status": "To Do", "type": "Task", "priorities": { "P1": "Critical", "P2": "High", "P3": "Medium" } }
+```

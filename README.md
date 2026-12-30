@@ -71,6 +71,11 @@ before you see it. You make the final call.
   [test-design.md](plugins/qa-kit/skills/plan-feature/test-design.md) and
   [risk packs](plugins/qa-kit/skills/plan-feature/risk-packs/) for eight kinds of business. The CSV format:
   [templates/specs/cases/README.md](plugins/qa-kit/templates/specs/cases/README.md).
+- **Using another test management tool**: export a feature's cases in that tool's own CSV import layout with
+  `node .qa/scripts/cases.mjs export specs/cases/<feature>.csv --as=<the tool's template.csv>` (or tell Claude
+  "export this spec as `<template>`"). It writes `reports/<feature>-export.csv` with the template's columns, one
+  row per `Keep` case; the cases CSV itself stays as it is, so TestRail keeps working. Column matching and the
+  tool's own Status, Type and Priority names: the CSV format page above, "Other test management tools".
 - **Linking tests to cases**: `test('...', { annotation: tr('C1234') }, ...)` with a TestRail id, or the CSV
   row's key (`tr('CO-04')`) without TestRail.
 

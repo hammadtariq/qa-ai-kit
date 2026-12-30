@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
 import {
   COLUMNS,
   parseScenario,
@@ -19,7 +20,11 @@ import {
   migrateRows,
   loadGlossary,
   loadRisks,
+  exportCsv,
 } from "../templates/.qa/scripts/cases.mjs";
+import { parseCsv } from "../templates/.qa/scripts/lib/csv.mjs";
+
+const CASES = resolve(import.meta.dirname, "..", "templates", ".qa", "scripts", "cases.mjs");
 
 const SCENARIO = [
   "Given Ali paid 5,000 for order A-17",
@@ -364,4 +369,107 @@ test("path: more happy than dirty cases warns; a bad value is an error; files wi
 test("from-plan reads the path word out of an embellished Path line", () => {
   const plan = "## Test Scenarios\n\n### 1. Refunds\n\n#### 1.1. A refund is refused\n\n**Priority:** P1 · **Path:** Dirty (bad input)\n\n```gherkin\n" + SCENARIO + "\n```\n";
   assert.equal(planToRows(plan, "RF")[0].path, "dirty");
+});
+
+// ---------------------------------------------------------------- export as a template
+
+// The header of a ticket tool's import template, as the tool gave it.
+const TEMPLATE =
+  "Title,Status,Priority,Type,Steps to Reproduce,Actual Result,Expected Result,URL,Labels,Story Points,Due Date,Estimated Hours";
+const exported = (rows, header = TEMPLATE.split(","), cfg) => {
+  const { csv, unknown } = exportCsv(rows, header, cfg);
+  const [head, ...cards] = parseCsv(csv);
+  return { csv, unknown, cards: cards.map((c) => Object.fromEntries(head.map((h, i) => [h, c[i]]))) };
+};
+
+test("export: the template's header, one row per Keep case, no byte-order mark, unknown columns reported", () => {
+  const out = exported([row(), row({ key: "RF-02", decision: "Drop" }), row({ key: "RF-03", decision: "" }), row({ key: "RF-04", level: "unit" })]);
+  assert.equal(out.csv.split("\n")[0], TEMPLATE);
+  assert.equal(out.cards.length, 1);
+  const [card] = out.cards;
+  assert.equal(card.Title, "A refund can never be more than the customer paid");
+  assert.deepEqual([card.Status, card.Priority, card.Type], ["To Do", "Critical", "Task"]);
+  assert.equal(card["Steps to Reproduce"], "1. Given Ali paid 5,000 for order A-17\n2. When the store manager refunds 6,000");
+  assert.equal(
+    card["Expected Result"],
+    'Then the refund is refused with "Refund is more than the amount paid"\nAnd order A-17 still shows 5,000 paid and nothing refunded'
+  );
+  assert.equal(card.Labels, "RF-01, Refunds, ui");
+  assert.equal(card["Actual Result"], "");
+  assert.deepEqual(out.unknown, ["URL", "Story Points", "Due Date", "Estimated Hours"]);
+});
+
+test("export: the tool's own names from config; several steps say which result follows which; data and known issue", () => {
+  const scenario = "Given a cart with <qty> items\nWhen the shop pays\nThen the order is PAID\nWhen the shop cancels\nThen the order is CANCELLED";
+  const [card] = exported([row({ priority: "P2", scenario, data: "qty\n1\n2", known_issue: "Known bug: cancel is refused" })], undefined, {
+    status: "Backlog",
+    type: "Test Case",
+    priorities: { P2: "Major" },
+  }).cards;
+  assert.deepEqual([card.Status, card.Priority, card.Type], ["Backlog", "Major", "Test Case"]);
+  assert.equal(card["Steps to Reproduce"], "1. Given a cart with <qty> items\n2. When the shop pays\n3. When the shop cancels\n\n| qty |\n| --- |\n| 1 |\n| 2 |");
+  assert.equal(card["Expected Result"], "After step 2: Then the order is PAID\nAfter step 3: Then the order is CANCELLED");
+  assert.equal(card["Actual Result"], "Known bug: cancel is refused");
+  // Old steps/expected rows export too.
+  const [legacy] = exported([row({ scenario: "", preconditions: "Ali is signed in", steps: "1. Open orders", expected: "1. Sees 3 orders" })]).cards;
+  assert.equal(legacy["Steps to Reproduce"], "1. Ali is signed in\n2. Open orders");
+  assert.equal(legacy["Expected Result"], "Sees 3 orders");
+});
+
+test("export: any template works; columns match by name, the kit's own columns too, setup moves to Preconditions", () => {
+  const out = exported([row({ priority: "P3" })], ["Case ID", "name", "PRE-CONDITIONS", "Test Steps", "expected results", "Tags", "Key", "Why it matters", "Decision", "Owner"]);
+  const [card] = out.cards;
+  assert.deepEqual([card["Case ID"], card.Key, card.name], ["RF-01", "RF-01", "A refund can never be more than the customer paid"]);
+  assert.equal(card["PRE-CONDITIONS"], "Given Ali paid 5,000 for order A-17");
+  assert.equal(card["Test Steps"], "1. When the store manager refunds 6,000");
+  assert.match(card["expected results"], /^Then the refund is refused/);
+  assert.deepEqual([card.Tags, card["Why it matters"], card.Decision], ["RF-01, Refunds, ui", "The store pays out money it never took", "Keep"]);
+  assert.deepEqual(out.unknown, ["Owner"]);
+  // A comma inside a section is not a second label; Description is why the case matters.
+  const [named] = exported([row({ section: "Refunds, partial" })], ["Labels", "Description"]).cards;
+  assert.deepEqual([named.Labels, named.Description], ["RF-01, Refunds - partial, ui", "The store pays out money it never took"]);
+});
+
+test("export command: --as names the template, .qa/export-template.csv is the default, a bad cases file stops it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "qa-kit-export-"));
+  mkdirSync(join(dir, ".qa"));
+  const cols = ["key", "title", "priority", "decision", "scenario"];
+  const cases = (priority) => `${cols.join(",")}\nRF-01,Refund is capped,${priority},Keep,"${SCENARIO.replace(/"/g, '""')}"\n`;
+  writeFileSync(join(dir, "refunds.csv"), cases("P1"));
+  // The tool's template with a sample row: only its header is used.
+  writeFileSync(join(dir, "their template.csv"), `${TEMPLATE}\nLogin fails,To Do,High,Bug,1. Open,Nothing,Works,,auth,3,,4\n`);
+  const run = (...args) => spawnSync("node", [CASES, "export", ...args], { cwd: dir, encoding: "utf8" });
+  const first = run("refunds.csv", "--as=their template.csv");
+  assert.match(first.stdout, /Wrote reports\/refunds-export\.csv[\s\S]*Left empty[^\n]*: URL, Story Points, Due Date, Estimated Hours/);
+  const written = readFileSync(join(dir, "reports", "refunds-export.csv"), "utf8");
+  assert.equal(written.split("\n")[0], TEMPLATE);
+  assert.doesNotMatch(written, /Login fails/);
+  assert.match(run("refunds.csv").stderr, /No template at \.qa\/export-template\.csv/);
+  writeFileSync(join(dir, ".qa", "export-template.csv"), "Summary,Priority\n");
+  run("refunds.csv", "out.csv");
+  assert.equal(readFileSync(join(dir, "out.csv"), "utf8"), "Summary,Priority\nRefund is capped,Critical\n");
+  // Never over an input: `--as file` with a space, the cases file or the template as the output.
+  const sample = readFileSync(join(dir, "their template.csv"), "utf8");
+  const before = readFileSync(join(dir, "refunds.csv"), "utf8");
+  for (const [args, message] of [
+    [["refunds.csv", "--as", "their template.csv"], /--as=<template\.csv>/],
+    [["refunds.csv", "their template.csv", "--as=their template.csv"], /is the template/],
+    [["refunds.csv", "./refunds.csv"], /is the cases file/],
+  ]) {
+    const res = run(...args);
+    assert.equal(res.status, 2, args.join(" "));
+    assert.match(res.stderr, message);
+  }
+  assert.equal(readFileSync(join(dir, "their template.csv"), "utf8"), sample);
+  assert.equal(readFileSync(join(dir, "refunds.csv"), "utf8"), before);
+  // A template path with "=" in it, a semicolon template, and a spec nobody has decided on yet.
+  mkdirSync(join(dir, "a=b"));
+  writeFileSync(join(dir, "a=b", "t.csv"), "Title\n");
+  assert.match(run("refunds.csv", "--as=a=b/t.csv").stdout, /1 of 1 cases/);
+  writeFileSync(join(dir, "semi.csv"), "Title;Status;Priority\n");
+  assert.match(run("refunds.csv", "--as=semi.csv").stderr, /comma-separated/);
+  writeFileSync(join(dir, "undecided.csv"), cases("P1").replace(",Keep,", ",,"));
+  assert.match(run("undecided.csv").stdout, /0 of 1 cases[\s\S]*no row has the decision Keep/);
+  writeFileSync(join(dir, "refunds.csv"), cases("P9"));
+  assert.match(run("refunds.csv").stderr, /Fix the CSV first/);
 });
