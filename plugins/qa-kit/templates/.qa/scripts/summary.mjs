@@ -63,9 +63,10 @@ const total = s.expected + s.unexpected + s.flaky;
 const passRate = total ? Math.round(((s.expected + s.flaky) / total) * 1000) / 10 : 0;
 // A run that crashed before any test (app didn't start, no report) has 0 failures; it must not look clean.
 // The first line only, as plain text for Slack: no logins from URLs, no <links> or mentions built from the error.
-// Logins go first, on the whole message, so cutting the text to length can't leave half of one behind. Everything
-// up to the last @ of the URL goes: a raw password may hold @ / ? #, and losing a path with an @ in it is fine.
-const noLogins = (t) => String(t || '').replace(/\/\/\S*@/g, '//');
+// Logins go first, on the whole message, so cutting the text to length can't leave half of one behind. An address
+// with an @ goes whole: a raw password may hold @ / ? #, so there is no telling where the login ends and the
+// host starts, and a half-kept address would name the wrong host.
+const noLogins = (t) => String(t || '').replace(/\S*\/\/\S*@\S*/g, '[address removed]');
 const plain = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const runErrors = reports.flatMap((r) => (r.data.errors || []).map((e) => plain(clean(noLogins(e.message), 300).split('\n')[0])));
 const broken = !total || runErrors.length > 0;
@@ -79,7 +80,8 @@ const lines = [];
 lines.push(`${icon} *${project}: ${env.QA_RUN_TITLE || 'test run'}*`);
 const took = s.duration >= 60000 ? `${Math.round(s.duration / 60000)} min` : `${Math.round(s.duration / 1000)} s`;
 lines.push(`${s.expected} passed, ${s.unexpected} failed, ${s.flaky} flaky, ${s.skipped} skipped (${passRate}% pass) in ${took}`);
-if (broken) lines.push(`*The run did not complete:* ${runErrors[0] || 'no test ran (no results found)'}`);
+if (runErrors.length) lines.push(`*${total ? 'The run reported an error' : 'The run did not complete'}:* ${runErrors[0]}`);
+else if (broken) lines.push('*No test ran:* every test was skipped, or there is no report.');
 const links = [ciUrl && `<${ciUrl}|CI run>`, trUrl && `<${trUrl}|TestRail run>`].filter(Boolean);
 if (links.length) lines.push(links.join('  ·  '));
 if (triage) {

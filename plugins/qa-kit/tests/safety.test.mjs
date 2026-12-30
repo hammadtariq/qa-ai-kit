@@ -35,6 +35,20 @@ test("assertion lock: healing a locator, re-indenting or adding a comment is not
   // "//" inside a string is not a comment.
   const url = "await expect(page).toHaveURL('https://shop.test/orders');";
   assert.equal(removedMatchers(url, url.replace("orders", "cart")).length, 1);
+  // "expect" inside a locator's text is not the start of the assertion.
+  const wordy = `await expect(page.getByText("We expect delivery on Monday")).toBeVisible();`;
+  assert.deepEqual(removedMatchers(wordy, wordy.replace(`getByText("We expect delivery on Monday")`, `getByRole("status")`)), []);
+  // A return that was already there, and test.fixme (the healer's rules ask for it), are fine.
+  const guarded = SPEC.replace("  await expect", "  if (!ready) return;\n  await expect");
+  assert.deepEqual(removedMatchers(guarded, guarded.replace("getByText('Total')", "getByTestId('total')")), []);
+  assert.deepEqual(removedMatchers(SPEC, SPEC.replace("  await expect", "  test.fixme(true, 'possible product bug');\n  await expect")), []);
+});
+
+test("assertion lock: an early return or test.skip added above an assertion counts as a change", () => {
+  assert.deepEqual(removedMatchers(SPEC, SPEC.replace("  await expect", "  return;\n  await expect")), ["added: return;"]);
+  assert.deepEqual(removedMatchers(SPEC, SPEC.replace("  await expect", "  return\n  await expect")), ["added: return;"]);
+  assert.deepEqual(removedMatchers(SPEC, SPEC.replace("  await expect", "  test.skip();\n  await expect")), ["added: test.skip("]);
+  assert.deepEqual(removedMatchers(SPEC, SPEC.replace("  await expect", "  // return;\n  await expect")), []);
 });
 
 // ---------------------------------------------------------------- TestRail server
@@ -109,23 +123,29 @@ function digest(report) {
 const stats = (s) => ({ expected: 0, unexpected: 0, flaky: 0, skipped: 0, duration: 10, ...s });
 
 test("digest: a run that crashed or left no report is red, never green", () => {
-  assert.match(digest(null), /^:red_circle:[\s\S]*did not complete:\* no test ran/);
+  assert.match(digest(null), /^:red_circle:[\s\S]*\*No test ran:\*/);
+  assert.match(digest({ suites: [], stats: stats({ skipped: 12 }) }), /^:red_circle:[\s\S]*\*No test ran:\* every test was skipped/);
+  // Tests ran and the report still lists an error: red, but not "did not complete".
+  assert.match(digest({ suites: [], stats: stats({ expected: 40 }), errors: [{ message: "teardown failed" }] }), /^:red_circle:[\s\S]*\*The run reported an error:\* teardown failed/);
   const crashed = digest({ suites: [], stats: stats(), errors: [{ message: "Error: Process from config.webServer was not able to start.\n  at x" }] });
   assert.match(crashed, /^:red_circle:[\s\S]*did not complete:\* Error: Process from config\.webServer was not able to start\.\n/);
   assert.match(digest({ suites: [], stats: stats({ expected: 4 }) }), /^:large_green_circle:/);
   // The error is plain text in Slack: no login from a URL, no link or mention markup.
   const unsafe = digest({ suites: [], stats: stats(), errors: [{ message: "connect to https://qa:s3cret@db.test failed <!channel>" }] });
-  assert.match(unsafe, /connect to https:\/\/db\.test failed &lt;!channel&gt;/);
+  assert.match(unsafe, /connect to \[address removed\] failed &lt;!channel&gt;/);
   assert.doesNotMatch(unsafe, /s3cret/);
   // A password with an @ in it, and a login that straddles the 300-character cut.
   const tricky = digest({ suites: [], stats: stats(), errors: [{ message: `${"x".repeat(285)} https://qa:p@ss@w0rd@db.test/app down` }] });
   assert.doesNotMatch(tricky, /p@ss|w0rd|qa:/);
-  assert.match(tricky, /x https:\/\/db\./);
+  assert.match(tricky, /x \[address/);
   for (const password of ["a/b", "a#b", "a?b"]) {
     const out = digest({ suites: [], stats: stats(), errors: [{ message: `postgres://qa:${password}Zq9@db.test/app refused` }] });
-    assert.match(out, /postgres:\/\/db\.test\/app refused/, password);
+    assert.match(out, /\* \[address removed\] refused/, password);
     assert.doesNotMatch(out, /Zq9|qa:/, password);
   }
+  // An email in the path: the address goes whole, not cut down to a host that was never called.
+  const email = digest({ suites: [], stats: stats(), errors: [{ message: "GET https://staging.shop.test/users/ali@example.test/orders returned 500" }] });
+  assert.match(email, /\* GET \[address removed\] returned 500/);
 });
 
 // ---------------------------------------------------------------- scripts run from any folder
