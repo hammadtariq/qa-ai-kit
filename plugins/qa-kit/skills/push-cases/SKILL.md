@@ -66,7 +66,9 @@ Wait for a yes.
    ask once and save the mapping as `testrail.priorities` in `.qa/config.json`), and `type` to `type_id`.
 2. **Create**: one `testrail_add_cases` call with the section id and every `create` row (title,
    `priority_id`, `type_id`, `preconditions`, `steps`). The result lists ids in the same order. Write each
-   one back: `node .qa/scripts/cases.mjs set <csv> <KEY> testrail_id=C<id>`.
+   one back: `node .qa/scripts/cases.mjs set <csv> <KEY> testrail_id=C<id>`. If the result has `failed`, the
+   call stopped part-way: write back the ids under `created` first, fix the `failed` row, then call again with
+   only the `failed` and `not_attempted` rows. Never resend the whole batch; that duplicates the created cases.
 3. **Update**: `testrail_update_case` for each changed row with `title`, `preconditions`, `steps` and
    `fields: { priority_id, type_id }`. Skip rows TestRail already matches.
 4. **Retire**: find or create a top-level section named `Retired`, then one `testrail_move_cases` call with

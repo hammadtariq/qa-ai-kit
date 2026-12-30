@@ -55,16 +55,20 @@ function stripComments(text) {
 
 // Each matcher with what stands before its expect on that line ("await"), so putting the assertion behind
 // `if (false)` or `return;` on the same line reads as a change too.
+// The call, not the word: a locator's text may say "expect" too.
+const EXPECT_CALL = /\bexpect(?:\.\w+)?\s*\(/g;
+
 export function extractMatchers(source) {
   const out = [];
   if (!source) return out;
   const text = stripComments(source);
+  const expects = [...text.matchAll(EXPECT_CALL)].map((e) => e.index);
   MATCHER_START.lastIndex = 0;
   let m;
   while ((m = MATCHER_START.exec(text))) {
     const open = m.index + m[0].length - 1;
     const end = scanCall(text, open);
-    const at = text.lastIndexOf('expect', m.index);
+    const at = expects.findLast((i) => i < m.index) ?? -1;
     const lead = at === -1 ? '' : text.slice(text.lastIndexOf('\n', at) + 1, at).replace(/\s+/g, ' ').trim();
     const matcher = text.slice(m.index, end).replace(/\s+/g, ' ').trim();
     out.push(lead ? `${lead} expect(…)${matcher}` : matcher);
@@ -72,7 +76,12 @@ export function extractMatchers(source) {
   return out;
 }
 
-// Matchers present in `before` that are missing (removed or changed) in `after`.
+// Ways to stop a test before its assertions run. test.fixme is left out: the healer's rules ask for it.
+const EXITS = [['return;', /\breturn\s*(?:;|$)/gm], ['test.skip(', /\btest(?:\.describe)?\.skip\s*\(/g]];
+const countOf = (source, re) => (stripComments(source || '').match(re) || []).length;
+
+// Matchers present in `before` that are missing (removed or changed) in `after`, plus any early exit the edit adds
+// (a bare `return;` or a test.skip above an assertion switches it off without touching it).
 export function removedMatchers(before, after) {
   const counts = new Map();
   for (const x of extractMatchers(after)) counts.set(x, (counts.get(x) || 0) + 1);
@@ -82,6 +91,7 @@ export function removedMatchers(before, after) {
     if (n > 0) counts.set(x, n - 1);
     else removed.push(x);
   }
+  for (const [name, re] of EXITS) if (countOf(after, re) > countOf(before, re)) removed.push(`added: ${name}`);
   return removed;
 }
 
