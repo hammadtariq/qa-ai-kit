@@ -12,6 +12,10 @@
 //       JSON for /qa-kit:push-cases: rows to create, update and retire, with TestRail-ready text.
 //   node .qa/scripts/cases.mjs testrail <cases.csv> [out.csv]
 //       Export in TestRail's CSV import layout (one row per step). Other tools: see the kit docs.
+//   node .qa/scripts/cases.mjs export <cases.csv> [out.csv] [--as=<template.csv>]
+//       Export the Keep cases in another tool's CSV layout: the columns of the template file (its header row),
+//       filled by name. Default template: .qa/export-template.csv. `export` in .qa/config.json sets the tool's
+//       own Status, Type and Priority names.
 //   node .qa/scripts/cases.mjs from-plan <plan.md> [cases.csv] [--prefix=PO] [--legacy] [--force]
 //       One-time conversion of an existing Markdown plan into a cases CSV (Given/When/Then unless --legacy).
 //       --force overwrites an existing CSV.
@@ -29,9 +33,9 @@
 
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { basename, dirname, join } from "node:path";
-import { readRecords, writeCsv } from "./lib/csv.mjs";
-import { trackerOf } from "./lib/specs.mjs";
+import { basename, dirname, join, resolve } from "node:path";
+import { parseCsv, readRecords, writeCsv } from "./lib/csv.mjs";
+import { trackerOf, loadQaConfig } from "./lib/specs.mjs";
 
 const OUTER_PIPES = /^\||\|$/g; // the leading and trailing | of a Markdown table row
 
@@ -541,15 +545,15 @@ const dataAsText = (r) => {
   return "\n\n" + [line(d.header), line(d.header.map(() => "---")), ...d.rows.map(line)].join("\n");
 };
 
-export function testrailSteps(r) {
+export function testrailSteps(r, withData = true) {
   if (isScenario(r))
     return parseScenario(r.scenario, r.background).pairs.map((p, i) => ({
-      content: p.when.join("\n") + (i === 0 ? dataAsText(r) : ""),
+      content: p.when.join("\n") + (withData && i === 0 ? dataAsText(r) : ""),
       expected: p.then.join("\n"),
     }));
   const s = numbered(r.steps).items;
   const e = numbered(r.expected).items;
-  return s.map((content, i) => ({ content: content + (i === 0 ? dataAsText(r) : ""), expected: e[i] || "" }));
+  return s.map((content, i) => ({ content: content + (withData && i === 0 ? dataAsText(r) : ""), expected: e[i] || "" }));
 }
 
 export function buildPayload(rows) {
@@ -971,6 +975,64 @@ function testrailCsv(rows) {
   return writeCsv(cols, out);
 }
 
+// ---------------------------------------------------------------- export as a template
+
+// Another tool's import layout: the template's header row names the columns, and each is filled by its name
+// (case, spaces and punctuation ignored). A column named like one of the kit's own (key, scenario, decision, ...)
+// gets that cell; a name nobody knows stays empty and is reported. The values a tool is strict about (its
+// Status, Type and Priority names) come from `export` in .qa/config.json, over these defaults.
+const EXPORT_DEFAULTS = { status: "To Do", type: "Task", priorities: { P1: "Critical", P2: "High", P3: "Medium" } };
+const norm = (name) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const FILLERS = [
+  [["title", "name", "summary"], (r) => r.title],
+  [["status"], (r, x) => x.status],
+  [["priority"], (r, x) => x.priorities[r.priority] ?? r.priority],
+  [["type"], (r, x) => x.type],
+  [["preconditions", "precondition"], (r, x) => x.setup(r).join("\n")],
+  [["steps", "stepstoreproduce", "teststeps"], (r, x) => x.steps(r).steps],
+  [["expected", "expectedresult", "expectedresults"], (r, x) => x.steps(r).expected],
+  [["actualresult"], (r) => r.known_issue],
+  [["description"], (r) => r.why_it_matters],
+  // The key first, so a card can be traced back to its row (and to the test that carries tr('<key>')).
+  [["labels", "tags"], (r) => [r.key, (r.section || "").replace(/\s*,\s*/g, " - "), levelOf(r)].filter(Boolean).join(", ")],
+  [["id", "caseid"], (r) => r.key],
+  ...COLUMNS.map((c) => [[norm(c)], (r) => r[c]]),
+];
+const fillerFor = (name) => FILLERS.find(([names]) => names.includes(norm(name)))?.[1];
+
+// Setup (Given) lines, or the old preconditions cell.
+const setupLines = (r) =>
+  isScenario(r) ? parseScenario(r.scenario, r.background).given : (r.preconditions || "").split("\n").filter((l) => l.trim());
+
+// Each When block as a numbered step and each Then block as the expected result of its step. The setup lines are
+// the first steps, unless the template has a preconditions column of its own.
+function exportSteps(r, setup) {
+  const pairs = testrailSteps(r, false);
+  const steps = [...setup, ...pairs.map((p) => p.content)].map((s, i) => `${i + 1}. ${s}`).join("\n");
+  const expected =
+    pairs.length === 1
+      ? pairs[0].expected
+      : pairs.map((p, i) => `After step ${setup.length + i + 1}: ${p.expected}`).join("\n");
+  return { steps: steps + dataAsText(r), expected };
+}
+
+// { csv, unknown, count }: the Keep cases under the template's header, the columns left empty, the rows written.
+export function exportCsv(rows, header, cfg) {
+  const ownSetup = header.some((h) => ["preconditions", "precondition"].includes(norm(h)));
+  const x = {
+    ...EXPORT_DEFAULTS,
+    ...cfg,
+    priorities: { ...EXPORT_DEFAULTS.priorities, ...cfg?.priorities },
+    setup: setupLines,
+    steps: (r) => exportSteps(r, ownSetup ? [] : setupLines(r)),
+  };
+  const out = rows
+    .filter((r) => kindOf(r.decision) === "keep" && levelOf(r) !== "unit")
+    .map((r) => Object.fromEntries(header.map((h) => [h, fillerFor(h)?.(r, x)])));
+  // No byte-order mark: an importer may read it as part of the first column's name.
+  return { csv: writeCsv(header, out).slice(1), unknown: header.filter((h) => !fillerFor(h)), count: out.length };
+}
+
 // ---------------------------------------------------------------- cli
 
 function main() {
@@ -979,7 +1041,8 @@ function main() {
     rest
       .filter((a) => a.startsWith("--"))
       .map((a) => {
-        const [k, v] = a.slice(2).split("=");
+        const [k, ...rest] = a.slice(2).split("=");
+        const v = rest.length ? rest.join("=") : undefined;
         return [k, v ?? true];
       })
   );
@@ -1039,6 +1102,33 @@ function main() {
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, testrailCsv(rows));
     console.log(`Wrote ${out} (Keep rows only, one row per step)`);
+    return;
+  }
+
+  if (cmd === "export") {
+    const usage = "Usage: cases.mjs export <cases.csv> [out.csv] [--as=<template.csv>] (default template: .qa/export-template.csv)";
+    // `--as file` (a space) would make the template the output file and overwrite it.
+    if (flags.as === true) fail(`Write the template as --as=<template.csv>, with "=".\n${usage}`);
+    const template = flags.as || join(".qa", "export-template.csv");
+    if (!args[0] || !existsSync(template)) fail(`${args[0] ? `No template at ${template}.\n` : ""}${usage}`);
+    const header = (parseCsv(read(template))[0] || []).map((h) => h.trim()).filter(Boolean);
+    if (!header.length) fail(`${template} has no header row`);
+    const out = args[1] || join("reports", `${slugOf(args[0])}-export.csv`);
+    if ([args[0], template].some((f) => resolve(f) === resolve(out)))
+      fail(`${out} is the ${resolve(out) === resolve(template) ? "template" : "cases file"}; the export would overwrite it. Give another output file.`);
+    const { columns, rows } = loadCases(args[0]);
+    const res = checkCases(rows, {}, columns);
+    if (res.errors.length)
+      fail(`Fix the CSV first (node .qa/scripts/cases.mjs check ${args[0]}):\n${res.errors.join("\n")}`);
+    const { csv, unknown, count } = exportCsv(rows, header, loadQaConfig().export);
+    // Excel in many locales saves "CSV" with semicolons: the whole header then reads as one unknown column.
+    if (unknown.length === header.length)
+      fail(`No column of ${template} is one this export can fill: ${header.join(", ")}.\nThe template must be comma-separated; known column names are in specs/cases/README.md.`);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, csv);
+    console.log(`Wrote ${out} in the layout of ${template}: ${count} of ${rows.length} cases (Keep rows only, unit-level rows left out)`);
+    if (!count) console.log("Nothing was exported: no row has the decision Keep yet.");
+    if (unknown.length) console.log(`Left empty (no matching case data): ${unknown.join(", ")}`);
     return;
   }
 
@@ -1121,7 +1211,7 @@ function main() {
     return;
   }
 
-  fail("Commands: check, plan, payload, testrail, from-plan, migrate, apply-scores, set, tracker. See the header of this file.");
+  fail("Commands: check, plan, payload, testrail, export, from-plan, migrate, apply-scores, set, tracker. See the header of this file.");
 }
 
 // realpath + pathToFileURL: a symlinked folder or a "#" in the path must not turn the script into a silent no-op.

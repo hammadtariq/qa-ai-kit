@@ -39,6 +39,8 @@ review at five gates. Follow these rules in every session.
   `node .qa/scripts/cases.mjs plan <csv>` and validate with `node .qa/scripts/cases.mjs check <csv>`.
   The reviewer's `decision` column is Gate 1; with TestRail, only `Keep` rows reach it, through
   `/qa-kit:push-cases`. `node .qa/scripts/cases.mjs tracker` says which tracker this repo uses.
+  To hand cases to another tool in its own CSV layout ("export this spec as <template>"):
+  `node .qa/scripts/cases.mjs export <csv> --as=<the tool's template.csv>`; never reshape the cases CSV itself.
 
 ### Writing tests
 

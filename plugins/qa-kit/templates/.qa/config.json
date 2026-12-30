@@ -10,6 +10,7 @@
     "readyPath": "/"
   },
   "tracker": null,
+  "export": null,
   "browsers": null,
   "a11y": null,
   "areas": null,
